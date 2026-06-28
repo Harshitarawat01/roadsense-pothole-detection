@@ -1,0 +1,19 @@
+# Large dataset files
+Dataset/train/images/
+Dataset/valid/images/
+sample_video.mp4
+
+# Auto-generated cache
+Dataset/train/labels.cache
+Dataset/valid/labels.cache
+
+# YOLOv8 auto-generated training folder
+runs/
+
+# Python cache
+__pycache__/
+*.pyc
+
+# OS files
+Thumbs.db
+.DS_Store
