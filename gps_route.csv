@@ -1,0 +1,13 @@
+# PLACEHOLDER - replace these rows with your own recorded coordinates.
+#
+# t_sec     = second of the video when you pass that pothole
+# latitude / longitude = what your phone showed when you stood at the pothole
+# The car is assumed to move in a straight line between two rows, so list the
+# potholes in the order they appear in the video.
+#
+# These numbers are made up (central Delhi) just so the scripts run out of the box.
+t_sec,latitude,longitude,label
+0,28.61390,77.20900,start
+4,28.61405,77.20920,pothole 1
+9,28.61430,77.20945,pothole 2
+14,28.61455,77.20970,pothole 3
