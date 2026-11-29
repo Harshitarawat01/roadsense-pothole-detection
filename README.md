@@ -1,218 +1,218 @@
-# 🚧 RoadSense — AI-Powered Pothole Detection System
+# roadsense-pothole-detection/
 
-A YOLOv8-based pothole detection system that identifies and classifies potholes by severity in road images and video in real time.
+Pothole detection, severity grading, GPS tagging and automatic repair verification from dashcam video.
 
----
+RoadSense watches road video, finds potholes with a fine-tuned **YOLOv8s** model, grades each one as Small, Medium or Large, attaches a GPS position, and stores every unique pothole once in a **MySQL** database. A **Streamlit** web app shows the potholes on a map, lets people report new ones with a photo, and lets an authority mark potholes as repaired. If a vehicle drives past a saved pothole three times in a row and the model sees nothing there, the pothole is closed automatically.
 
-## 📌 Overview
+## What it does
 
-**RoadSense** uses a fine-tuned **YOLOv8s** (You Only Look Once v8 Small) model trained on 1,000 annotated road images to detect potholes, classify them by severity (Small / Medium / Large), and produce annotated image and video outputs. The system processes each image in ~28ms and achieves **mAP@50 = 73.1%** after just 20 epochs using Transfer Learning from COCO pre-trained weights.
+- **Detects potholes** in images, video files and webcam streams (YOLOv8s, one class).
+- **Grades severity** (Small / Medium / Large) from the size of the bounding box.
+- **Tracks potholes across frames** so one pothole in a video becomes one record, not dozens.
+- **Tags each pothole with a location** using a GPS route file or a fixed coordinate.
+- **Avoids duplicates**: a new pothole within 10 ft of an Active one is not saved again.
+- **Warns the driver** on screen: amber within 150 m of a known pothole, red within 50 m.
+- **Verifies repairs**: three clean drive-bys in a row mark a pothole as Repaired. An authority can also close one manually.
+- **Web app** with a live map, a citizen report page (the photo is checked by the same model before it is saved) and a password-protected authority page.
 
-Severity classification enables practical road maintenance prioritisation — authorities can immediately identify which potholes require urgent repair versus routine monitoring.
+## How it works
 
----
+1. Every 2nd frame of the video goes through the YOLOv8s detector (confidence 0.40, IoU 0.50).
+2. A box is converted to a severity label using its pixel area (under 10,000 px² is Small, under 30,000 is Medium, otherwise Large).
+3. An IoU-based tracker links boxes across frames. A pothole must be seen in at least 3 processed frames to count, which removes one-frame false alarms.
+4. When a track ends, the frame where the box was largest (the vehicle was closest) is used for the severity, and the vehicle's GPS position at that moment becomes the pothole's location.
+5. Before saving, the database is checked for an Active pothole within 10 ft. A bounding-box filter in SQL narrows the candidates, then the haversine distance gives the exact answer.
+6. On later drives, coming within 30 ft of a saved pothole and then leaving counts as one pass. If nothing was detected during the pass, the clean-pass counter goes up; otherwise it resets. At 3 the pothole becomes Repaired.
 
-## 📂 Project Structure
+## Results
+
+Fine-tuned from the pretrained `yolov8s.pt` weights for 20 epochs on 1,000 labelled pothole images (792 train / 208 validation), image size 640, batch size 8, on CPU.
+
+| Metric (validation) | Value |
+| --- | --- |
+| Precision | 0.735 |
+| Recall | 0.637 |
+| mAP@50 | 0.728 |
+| mAP@50-95 | 0.460 |
+
+On a laptop CPU the model runs at roughly 6 FPS on processed frames, which is fine for offline processing but not real time.
+
+> **Please read these numbers with care.** About 46% of the validation images turned out to be byte-identical copies of training images, so the metrics above are optimistic. The dataset also has no pothole-free images and no separate test split. Fixing this (de-duplicate, re-split, add a held-out test set) is the first item in the roadmap below. Also note that the video summary counts detections per frame, not distinct potholes. Distinct potholes are counted by the tracker in `7_live_detect.py`.
+
+Training curves, confusion matrix, precision-recall curve and sample detections are in `output/graphs/` and `model/plots/`:
+
+| | |
+| --- | --- |
+| ![Training curves](output/graphs/1_training_curves.png) | ![Sample detections](output/graphs/4_sample_detections.png) |
+| ![Precision-recall curve](model/plots/BoxPR_curve.png) | ![Confusion matrix](model/plots/confusion_matrix.png) |
+
+## Tech stack
+
+Python · Ultralytics YOLOv8 (PyTorch) · OpenCV · NumPy · pandas · Matplotlib · MySQL (`mysql-connector-python`) · Streamlit · OpenStreetMap Nominatim (place-name search)
+
+## Project structure
 
 ```
-RoadSense/
-│
+roadsense-pothole-detection/
+├── 1_setup.py            install the Python packages
+├── 2_train.py            fine-tune YOLOv8s, save weights and plots to model/
+├── 3_evaluate.py         build evaluation graphs in output/graphs/
+├── 4_predict_image.py    detect potholes in a single image
+├── 5_predict_video.py    detect potholes in a video or webcam, save annotated output
+├── 6_setup_database.py   create the MySQL database and table
+├── 7_live_detect.py      full pipeline: detect, track, GPS, database, repair check
+├── app.py                Streamlit web app
+├── config.py             shared settings (thresholds, paths, database)
+├── detector.py           model loading, detection, severity, drawing
+├── tracker.py            IoU tracker (one pothole = one track)
+├── geo_utils.py          haversine distance, bounding box, geocoding
+├── gps_sources.py        GPS from a route CSV or a fixed point
+├── db_helper.py          all database queries
+├── data.yaml             dataset description for YOLO
+├── gps_route.csv         sample route (time -> latitude/longitude)
+├── requirements.txt
 ├── Dataset/
-│   ├── train/
-│   │   ├── images/        # ~750 road images (.jpg)
-│   │   └── labels/        # ~750 YOLO annotation files (.txt)
-│   ├── valid/
-│   │   ├── images/        # ~250 road images (.jpg)
-│   │   └── labels/        # ~250 YOLO annotation files (.txt)
-│   └── sample_video.mp4   # Sample road video for Script 5
-│
+│   └── sample_video.mp4  15 s demo clip (1280x720, 25 fps)
 ├── model/
-│   ├── best.pt            # Trained model weights (11.2M parameters)
-│   └── plots/
-│       ├── results.csv
-│       ├── results.png
-│       ├── confusion_matrix.png
-│       ├── confusion_matrix_normalized.png
-│       └── PR_curve.png
-│
-├── output/
-│   ├── graphs/            # 5 evaluation plots saved by Script 3
-│   ├── result_*.jpg       # Annotated image outputs (Script 4)
-│   ├── result_*.mp4       # Annotated video output (Script 5)
-│   └── snapshot_*.jpg     # Video frame snapshots (press S during video)
-│
-├── runs/                  # Auto-generated by YOLOv8 during training
-│
-├── data.yaml              # Dataset config — paths, classes
-├── yolov8s.pt             # COCO pre-trained base weights
-├── 1_setup.py             # Install all dependencies
-├── 2_train.py             # Train the YOLOv8 model
-├── 3_evaluate.py          # Generate evaluation graphs
-├── 4_predict_image.py     # Detect potholes in a single image
-└── 5_predict_video.py     # Real-time detection on video
+│   ├── best.pt           trained pothole detector
+│   └── plots/            training log, confusion matrices, PR curve
+└── output/graphs/        generated charts
 ```
 
----
+The numbers in the script names are the order in which they are meant to be run. The reusable code lives in the unnumbered modules.
 
-## 🗂️ Dataset
+## Getting started
 
-| Property | Value |
-|---|---|
-| Name | Potholes Detection YOLOv8 |
-| Source | [Kaggle — Angga DwiSunarto](https://www.kaggle.com/datasets/anggadwisunarto/potholes-detection-yolov8) |
-| License | CC0: Public Domain (free to use) |
-| Training Set | ~750 images with YOLO annotation files |
-| Validation Set | ~250 images with YOLO annotation files |
-| Classes | 1 (pothole) |
-| Annotation Format | YOLO — `class_id x_center y_center width height` (normalised 0–1) |
+### Requirements
 
-> ⚠️ **Dataset not included in this repo** due to size (300MB+). Download it from the Kaggle link above and place the `train/` and `valid/` folders inside the `Dataset/` directory before running any scripts.
+- Python 3.10 or newer
+- MySQL 8 (running locally or reachable over the network)
+- A webcam is optional
 
----
+### Install
 
-## ⚙️ How It Works
+```bash
+git clone https://github.com/Harshitarawat01/roadsense-pothole-detection.git
+cd roadsense-pothole-detection
+python -m venv .venv
+.venv\Scripts\activate          # Windows
+# source .venv/bin/activate     # macOS / Linux
+pip install -r requirements.txt
+```
 
-### Script 1 — `1_setup.py` (Install Dependencies)
-Installs all required packages: `ultralytics`, `opencv-python`, `matplotlib`, `plotly`, `pillow`, `numpy`.
+### Configure the database
 
----
+Settings are read from environment variables, so no passwords live in the code.
 
-### Script 2 — `2_train.py` (Train the Model)
-The core training script. Runs once and took ~7 hours.
+| Variable | Meaning | Default |
+| --- | --- | --- |
+| `ROADSENSE_DB_HOST` | MySQL host | `localhost` |
+| `ROADSENSE_DB_PORT` | MySQL port | `3306` |
+| `ROADSENSE_DB_USER` | MySQL user | `root` |
+| `ROADSENSE_DB_PASSWORD` | MySQL password | none, you must set it |
+| `ROADSENSE_DB_NAME` | Database name | `roadsense` |
+| `ROADSENSE_AUTH_PASSWORD` | Password for the authority page | none, you must set it |
 
-**Step 1 — Verify dataset folders** exist before starting.
+PowerShell example:
 
-**Step 2 — Load pretrained weights** from `yolov8s.pt` (COCO, 80 classes, 330K images). This is **Transfer Learning** — the model already understands shapes and edges; only the final detection layers are retrained for potholes.
+```powershell
+$env:ROADSENSE_DB_PASSWORD = "your-mysql-password"
+$env:ROADSENSE_AUTH_PASSWORD = "choose-a-password"
+```
 
-**Step 3 — Training loop (20 epochs)** — each epoch passes all 750 training images through the model, calculates error (loss), and adjusts weights via Backpropagation.
+Create the database and table (add `--seed` for six demo potholes, `--reset` to drop the table):
 
-**Step 4 — Validation after each epoch** — model is tested on 250 unseen validation images, producing mAP, Precision, and Recall scores.
+```bash
+python 6_setup_database.py --seed
+```
 
-**Step 5 — Save best model** — `best.pt` is updated whenever a better mAP@50 is achieved, so it always holds the best-performing checkpoint.
+### Run it
 
-**Step 6 — Save plots** — training graphs and `results.csv` saved to `runs/`, then copied to `model/plots/`.
+The trained model is included, so you can try the detector straight away.
 
----
+```bash
+# One image (a random validation image is used if --image is left out)
+python 4_predict_image.py --image path/to/road.jpg
 
-### Script 3 — `3_evaluate.py` (Evaluation Graphs)
-Loads `best.pt` and produces 5 visual outputs saved to `output/graphs/`:
+# A video file, or webcam with --video 0
+python 5_predict_video.py --video Dataset/sample_video.mp4
 
-| Graph | What It Shows |
-|---|---|
-| `1_training_curves.png` | 6 subplots — 3 loss curves (↓) and 3 metric curves (↑) across 20 epochs |
-| `2_confusion_matrix.png` | True vs predicted classifications with dark theme |
-| `3_pr_curve.png` | Precision-Recall trade-off at all confidence thresholds |
-| `4_sample_detections.png` | 2×3 grid of 6 validation images with live detection boxes |
-| `5_severity_chart.png` | Bar chart + donut chart of pothole severity distribution |
+# Full pipeline on the sample clip: detect, track, GPS, database, repair check
+python 7_live_detect.py --source Dataset/sample_video.mp4 --gps route
 
----
+# Web app
+python -m streamlit run app.py
+```
 
-### Script 4 — `4_predict_image.py` (Single Image Detection)
-Runs detection on one image (random from `valid/images/` if none specified). Draws coloured bounding boxes with corner accents and severity labels. Saves annotated image to `output/` and prints a detection table in the terminal.
+`7_live_detect.py` options: `--source` (video path or camera index), `--gps` (`route` or a fixed `lat,lon`), `--conf` (confidence threshold), `--skip` (process every Nth frame), `--no-window` (run without a preview window). Annotated pothole photos are saved to `evidence/`.
 
----
+### Using your own GPS data
 
-### Script 5 — `5_predict_video.py` (Real-Time Video Detection)
-Processes `sample_video.mp4` frame by frame (every 2nd frame for speed). Displays:
-- Coloured bounding boxes with corner accents on detected potholes
-- Live HUD panel (top-left) showing real-time detection counts
+`gps_route.csv` maps a second of the video to a position:
 
-Press **S** during playback to save a snapshot. After the video ends, a summary severity chart is shown. Annotated video saved to `output/`.
+```
+t_sec,latitude,longitude,label
+0,28.61390,77.20900,start
+4,28.61405,77.20920,pothole 1
+```
 
----
+The coordinates that ship with the repo are **placeholders** (central Delhi) so the scripts run out of the box. Potholes saved from the sample clip therefore do not sit at real locations. Replace the file with a route recorded alongside your own video.
 
-## 📊 Results
+### Training your own model
 
-### Model Performance (mAP@50 = 73.1%)
+Training needs the dataset, which is not stored in this repository because of its size. Download **Potholes Detection YOLOv8** by Angga DwiSunarto from [Kaggle](https://www.kaggle.com/datasets/anggadwisunarto/potholes-detection-yolov8) (licence: CC0 Public Domain) and place the `train/` and `valid/` folders inside `Dataset/`, like this:
 
-| Metric | Value | Interpretation |
-|---|---|---|
-| **mAP@50** | **73.1%** | Detects potholes correctly 73.1% of the time at ≥50% box overlap |
-| Precision | 75.6% | Of all detections made, 75.6% were actual potholes |
-| Recall | 64.8% | Of all real potholes in images, 64.8% were found |
-| Box Loss | 1.191 (min) | Error in predicting bounding box position and size |
-| Class Loss | 0.880 (min) | Error in classifying pothole vs background |
+```
+Dataset/
+├── train/
+│   ├── images/
+│   └── labels/
+└── valid/
+    ├── images/
+    └── labels/
+```
 
-### Confusion Matrix Highlights
 
-| | Predicted: Pothole | Predicted: Background |
-|---|---|---|
-| **Actual: Pothole** | 0.68 (True Positives) | 0.32 (Missed) |
-| **Actual: Background** | 0.00 (False Alarms) | — |
+Then run:
 
-The model is conservative — **zero false positives** (never flags a clear road as having a pothole) while missing ~32% of actual potholes. More epochs would improve recall.
+```bash
+python 2_train.py
+python 3_evaluate.py
+```
 
-### Severity Classification
+Training is set to `device="cpu"` and took about 13 hours on a laptop. Change it to `0` in `2_train.py` if you have an NVIDIA GPU. Ultralytics downloads `yolov8s.pt` automatically on the first run.
 
-| Severity | Colour | Bounding Box Area |
-|---|---|---|
-| Small | 🟢 Green | < 10,000 px² |
-| Medium | 🟠 Orange | 10,000 – 30,000 px² |
-| Large | 🔴 Red | > 30,000 px² |
+## Settings
 
-From sample evaluation (20 total detections): **15 Small (75%), 1 Medium (5%), 4 Large (20%)**
+Everything tunable lives in `config.py`:
 
----
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `CONF` / `IOU` | 0.40 / 0.50 | Detection confidence and NMS threshold |
+| `SKIP_FRAMES` | 2 | Process every 2nd frame |
+| `SMALL_MAX_AREA` / `MEDIUM_MAX_AREA` | 10,000 / 30,000 | Severity thresholds in px² (tuned for 1280x720) |
+| `MIN_HITS` / `MAX_MISSED` | 3 / 4 | Frames needed to confirm a track / frames allowed to miss |
+| `DUPLICATE_RADIUS_FT` | 10 | Duplicate radius |
+| `CHECK_RADIUS_FT` | 30 | Radius of a repair-check pass |
+| `CLEAN_PASSES_NEEDED` | 3 | Clean passes before auto-repair |
+| `ALERT_AMBER_M` / `ALERT_RED_M` | 150 / 50 | Driver warning distances |
 
-## 🛠️ Tech Stack
+## Known limitations
 
-| Tool / Library | Purpose |
-|---|---|
-| Python 3.x | Core language |
-| YOLOv8s (Ultralytics) | Object detection model — training, inference, evaluation |
-| OpenCV (cv2) | Reading images/video, drawing boxes, saving outputs |
-| matplotlib | All evaluation graphs and severity charts |
-| NumPy | Image array operations (used internally) |
-| Pillow | Image format support for Ultralytics |
-| Transfer Learning (COCO → Pothole) | Why 20 epochs on 1,000 images was sufficient |
+- Severity comes from pixel area, so it depends on camera resolution and distance. It is not a measurement in centimetres.
+- The saved location is the vehicle's GPS position, not the pothole's exact ground position. Consumer GPS error is similar in size to the 10 ft duplicate radius.
+- Repair verification counts any detection inside the check zone, not specifically the saved pothole, and three missed detections can close a pothole by mistake.
+- The model was trained on photographs from many cameras, mostly close-ups, and has never seen pothole-free roads. Expect false positives on patches, manhole covers, shadows and wet road in real dashcam footage.
+- The tracking, GPS and database logic has been demonstrated end to end but not benchmarked against ground-truth data.
+- The web app is a prototype: plain password check, no user accounts, no rate limiting.
 
----
+## Roadmap
 
-## ▶️ How to Run
-
-1. Clone the repository:
-   ```bash
-   git clone https://github.com/your-username/roadsense-pothole-detection.git
-   cd roadsense-pothole-detection
-   ```
-
-2. Install dependencies:
-   ```bash
-   python 1_setup.py
-   ```
-
-3. Place your dataset in the `Dataset/` folder following the structure above. Update paths in `data.yaml` if needed.
-
-4. Train the model *(skip if using provided `best.pt`)*:
-   ```bash
-   python 2_train.py
-   ```
-
-5. Evaluate and view graphs:
-   ```bash
-   python 3_evaluate.py
-   ```
-
-6. Detect potholes in a single image:
-   ```bash
-   python 4_predict_image.py
-   ```
-
-7. Run real-time video detection:
-   ```bash
-   python 5_predict_video.py
-   ```
-
-> All outputs are saved automatically to the `output/` folder.
-
----
-
-## 🧠 Key Concepts
-
-**Transfer Learning** — Training started from `yolov8s.pt` pre-trained on COCO (80 classes, 330K images), so the model already understood shapes and edges before seeing a single pothole. Only the final detection layers were retrained.
-
-**Non-Maximum Suppression (NMS)** — When multiple boxes are predicted for the same pothole, NMS keeps only the highest-confidence box (IoU threshold = 0.50), eliminating duplicates.
-
-**Severity Classification** — A custom post-processing rule: after detection, each bounding box area is calculated in pixels and assigned a severity level. This enables practical road repair prioritisation.
-
----
+- [ ] Remove duplicate images, re-split the dataset, add pothole-free images and a held-out test set
+- [ ] Train longer on a GPU and compare larger models
+- [ ] Real-world severity using camera calibration or depth
+- [ ] Repair check that matches the same pothole by location and appearance
+- [ ] Live phone GPS input
+- [ ] Unit tests, one shared severity function, proper logging
+- [ ] Hashed passwords and user roles in the web app
+- [ ] End-to-end evaluation on a route with surveyed pothole locations
