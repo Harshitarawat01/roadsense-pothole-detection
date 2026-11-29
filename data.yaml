@@ -1,9 +1,4 @@
-# ============================================
 #  RoadSense — Dataset Config
-#  Place this file inside roadsense_6sem/
-#  Make sure your Dataset/ folder is also
-#  inside roadsense_6sem/
-# ============================================
 
 # Paths are relative to THIS yaml file's location
 train: Dataset/train/images

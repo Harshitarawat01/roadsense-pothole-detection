@@ -1,6 +1,5 @@
-# ============================================
-#  RoadSense — Step 1: Setup
-# ============================================
+# RoadSense - Step 1: Setup
+# Installs the packages the project needs (same list as requirements.txt).
 
 import subprocess
 import sys
@@ -9,23 +8,19 @@ packages = [
     "ultralytics",
     "opencv-python",
     "matplotlib",
-    "plotly",
-    "pillow",
     "numpy",
+    "pandas",
+    "streamlit",
+    "mysql-connector-python",
+    "requests",
+    "streamlit-geolocation",
 ]
 
-print()
-print("=" * 50)
-print("  RoadSense — Installing required packages")
-print("=" * 50)
+print("INSTALLING REQUIRED PACKAGES")
 
 for pkg in packages:
-    print(f"\n  Installing {pkg}...")
+    print(f"\nInstalling {pkg}...")
     subprocess.check_call([sys.executable, "-m", "pip", "install", pkg, "-q"])
-    print(f"  ✓ {pkg} installed")
+    print(f"{pkg} installed")
 
-print()
-print("=" * 50)
-print("  ✓ All packages installed successfully!")
-print("=" * 50)
-print()
+print("\nAll packages installed successfully!")

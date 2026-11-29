@@ -1,0 +1,9 @@
+ultralytics
+opencv-python
+matplotlib
+numpy
+pandas
+streamlit
+mysql-connector-python
+requests
+streamlit-geolocation

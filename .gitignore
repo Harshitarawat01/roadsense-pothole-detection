@@ -1,19 +1,36 @@
-# Large dataset files
-Dataset/train/images/
-Dataset/valid/images/
-sample_video.mp4
-
-# Auto-generated cache
-Dataset/train/labels.cache
-Dataset/valid/labels.cache
-
-# YOLOv8 auto-generated training folder
-runs/
-
-# Python cache
+# Python
 __pycache__/
-*.pyc
+*.py[cod]
+.venv/
+venv/
+env/
+.ipynb_checkpoints/
 
-# OS files
-Thumbs.db
+# Editors and OS
+.vscode/
+.idea/
 .DS_Store
+Thumbs.db
+
+# Secrets and local config
+.env
+*.pem
+latest_gps.json
+
+# Generated when the scripts run
+evidence/
+runs/
+snapshot_*.jpg
+output/result_*
+*.log
+
+# Dataset: downloaded separately (see README). The demo video stays in the repo.
+Dataset/train/
+Dataset/valid/
+*.cache
+
+# Base weights: Ultralytics downloads these automatically
+yolov8s.pt
+
+# Kept on purpose:
+#   model/best.pt, model/plots/, output/graphs/, Dataset/sample_video.mp4
