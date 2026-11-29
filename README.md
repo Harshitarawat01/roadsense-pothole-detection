@@ -216,3 +216,8 @@ Everything tunable lives in `config.py`:
 - [ ] Unit tests, one shared severity function, proper logging
 - [ ] Hashed passwords and user roles in the web app
 - [ ] End-to-end evaluation on a route with surveyed pothole locations
+
+## License
+
+Released under the GNU Affero General Public License v3.0. See [LICENSE](LICENSE).
+Built on Ultralytics YOLOv8 (AGPL-3.0). The training dataset is CC0.
